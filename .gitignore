@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+*.whl
+*.jar
+*.so
+*.pyd
+.jar/
+.whl/
+
+# Logs
+*.log
+
+# Test artifacts
+/tmp/ray_release_test_artifacts/
+/tmp/artifacts/
+
+# Docker
+docker-build-context/
+
+# Environment
+.env

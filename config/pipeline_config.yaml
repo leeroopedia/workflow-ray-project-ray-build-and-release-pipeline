@@ -1,0 +1,120 @@
+# Ray Build and Release Pipeline Configuration
+# =============================================
+# Adjust these settings to customize the build pipeline for your environment.
+
+pipeline:
+  name: "Ray Build and Release Pipeline"
+  version: "1.0.0"
+
+# --- Dependency Compilation ---
+dependencies:
+  pip_tools_version: "7.4.1"
+  wheel_version: "0.45.1"
+  # List of requirements files to compile into a single pinned lockfile
+  requirements_files:
+    - "python/requirements.txt"
+    - "python/requirements/test-requirements.txt"
+    - "python/requirements/ml/core-requirements.txt"
+    - "python/requirements/ml/tune-requirements.txt"
+    - "python/requirements/docker/ray-docker.txt"
+  output_lockfile: "python/requirements_compiled.txt"
+  # Packages to mark as unsafe (excluded from pinning)
+  unsafe_packages:
+    - "ray"
+    - "pip"
+    - "setuptools"
+  # Torch device suffixes to strip from compiled output
+  strip_suffixes:
+    - "+cpu"
+    - "+pt20cpu"
+
+# --- Python Wheel Build ---
+wheels:
+  python_versions:
+    - "3.10"
+    - "3.11"
+    - "3.12"
+    - "3.13"
+  cython_version: "3.0.12"
+  setuptools_version: "80.9.0"
+  platforms:
+    linux_x86_64:
+      tag: "manylinux2014_x86_64"
+      builder: "build-wheel-manylinux2014.sh"
+    linux_aarch64:
+      tag: "manylinux2014_aarch64"
+      builder: "build-wheel-manylinux2014.sh"
+    macos_arm64:
+      tag: "macosx_12_0_arm64"
+      builder: "build-wheel-macos.sh"
+    windows_x86_64:
+      tag: "win_amd64"
+      builder: "build-wheel-windows.sh"
+  output_dir: ".whl"
+  build_cpp_wheel: true
+
+# --- Java JAR Build ---
+jars:
+  java_version: "1.8"
+  maven_parallel_threads: 16
+  modules:
+    - "api"
+    - "runtime"
+    - "serve"
+  platforms:
+    - "linux"
+    - "darwin"
+  # S3 bucket for downloading pre-built platform-specific JARs
+  s3_bucket: "ray-wheels.s3-us-west-2.amazonaws.com"
+  output_dir: ".jar"
+
+# --- Docker Image Build ---
+docker:
+  buildkit: true
+  base_image_cpu: "ubuntu:22.04"
+  base_image_gpu: "nvidia/cuda:12.8.1-cudnn-devel-ubuntu22.04"
+  python_version: "3.10"
+  # S3 bucket for pre-built wheels used in Docker builds
+  wheel_url_base: "https://s3-us-west-2.amazonaws.com/ray-wheels/latest"
+  images:
+    base_deps:
+      name: "rayproject/base-deps"
+      tag: "dev"
+    ray:
+      name: "rayproject/ray"
+      tag: "dev"
+
+# --- Release Validation Tests ---
+release_tests:
+  test_script: "python ray_release/scripts/run_release_test.py"
+  test_definitions: "release/release_tests.yaml"
+  results_dir: "/tmp/artifacts"
+  max_retries: 1
+  retry_sleep_min_minutes: 30
+  retry_sleep_max_minutes: 90
+  # Time limit for retries (3 hours in seconds)
+  time_limit_for_retry: 10800
+  # Exit code classification
+  exit_codes:
+    success: [0]
+    runtime_error: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    infra_error: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    infra_timeout: [30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
+    command_timeout: [42]
+    command_error: [40, 41, 43, 44, 45, 46, 47, 48, 49]
+  # Buildkite retry code for UI-triggered retries
+  buildkite_retry_code: 79
+
+# --- Artifact Publishing ---
+publishing:
+  pypi:
+    enabled: true
+  maven:
+    enabled: true
+    repository: "ossrh"
+    release_profile: "release"
+    gpg_signing: false
+  docker_hub:
+    enabled: true
+  # Publishing only occurs from master branch
+  branch_gate: "master"
